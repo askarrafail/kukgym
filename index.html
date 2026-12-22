@@ -106,6 +106,10 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,.seg label:focus
 .empty{border-radius:12px;padding:24px 16px;text-align:center;color:var(--sec);margin-top:24px}
 .empty p{margin:0 0 16px}
 
+/* итог тренировки в чат */
+.share{position:sticky;bottom:0;z-index:2;background:var(--bg);margin:16px -16px calc(-32px - env(safe-area-inset-bottom));padding:12px 16px calc(16px + env(safe-area-inset-bottom))}
+body:has(.share) .toast{bottom:calc(92px + env(safe-area-inset-bottom))}
+
 /* кнопки */
 .btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;border-radius:10px;min-height:52px;padding:12px 16px;font-weight:500;font-size:16px;text-align:center}
 .btn.pri{background:var(--ink);color:#141618}
@@ -337,6 +341,7 @@ const IC = {
   x: '<path d="M6 6l12 12M18 6L6 18"/>', plus: '<path d="M12 5v14M5 12h14"/>', minus: '<path d="M5 12h14"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>', up: '<path d="M12 19V5M6 11l6-6 6 6"/>', down: '<path d="M12 5v14M6 13l6 6 6-6"/>',
   trash: '<path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/>',
+  send: '<path d="M20 4L10 14M20 4l-6 16-4-6-6-4z"/>',
   set: '<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/>'
 };
 const ic = n => '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + IC[n] + '</svg>';
@@ -516,7 +521,33 @@ function vDay(id) {
       (te ? '<span class="ok" role="img" aria-label="Записано сегодня">' + ic('check') + '</span>' : '') +
       '</span><span class="g"><span class="n">' + esc(x.name) + '</span><span class="w">' + w + '</span></span></button>';
   }).join('') + '</div>';
+  if (dn) h += '<div class="share"><button class="btn ' + (dn === d.ex.length ? 'pri' : 'sec') + '" data-act="share" data-id="' + d.id + '">' + ic('send') + 'Поделиться тренировкой</button></div>';
   return h;
+}
+
+/* Итог дня текстом: вес, прибавка к прошлому разу, рекорд. */
+const APP_LINK = 'https://t.me/KUKgym_bot?startapp';
+function summary(d) {
+  const t = today(), now = new Date();
+  const rows = d.ex.filter(x => on(x.id, t)).map(x => {
+    const w = on(x.id, t)[1], p = before(x.id, t), old = H(x.id).filter(e => e[0] < t).map(e => e[1]);
+    const diff = p ? Math.round((w - p[1]) * 100) / 100 : 0, notes = [];
+    if (diff && w > 0 && p[1] > 0) notes.push((diff > 0 ? '+' : '−') + fW(Math.abs(diff)));
+    if (old.length && w > Math.max(...old)) notes.push('рекорд');
+    return x.name + ': ' + wText(w) + (notes.length ? ' (' + notes.join(', ') + ')' : '');
+  });
+  return d.name + ', ' + now.getDate() + ' ' + MONF[now.getMonth()] + '\n\n' + rows.join('\n');
+}
+async function share(id) {
+  const d = dayById(id);
+  if (!d || !doneToday(d)) return;
+  hap();
+  const url = 'https://t.me/share/url?url=' + encodeURIComponent(APP_LINK) + '&text=' + encodeURIComponent(summary(d));
+  if (IN_TG && ver('6.1')) {
+    await chain; /* старые версии Telegram закрывают приложение, поэтому сначала сохраняем */
+    try { TG.openTelegramLink(url); return; } catch (e) { console.error(e); }
+  }
+  window.open(url, '_blank', 'noopener');
 }
 
 function chart(h) {
@@ -690,6 +721,7 @@ async function act(a, b) {
     case 'reload': location.reload(); break;
     case 'day': go('day', id); break;
     case 'ex': hap(); openSheet(id); break;
+    case 'share': await share(id); break;
     case 'edit': go('edit'); break;
     case 'backup': go('backup'); break;
     case 'sheet-close': closeSheet(); break;
